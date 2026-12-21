@@ -1,6 +1,56 @@
 # Application architecture
 
+## Customer support flow
+
+A customer can ask for a person at any time. For automated support, the
+assistant can ask one clarifying question before it must answer or offer
+a handoff.
+
+```mermaid
+flowchart TD
+    Chat["Customer message in Streamlit"] --> Route{"What does the customer need?"}
+    Route -->|Human or account action| Form
+    Route -->|Unclear sign-in request| Ask["Ask one clarifying question"]
+    Route -->|New question| Search["Hybrid search"]
+    Ask --> Reply["Customer reply"]
+    Reply -->|Human or account action| Form
+    Reply -->|Other reply| Rewrite["OpenRouter rewrites the exchange as one query"]
+    Rewrite -->|Resolved| Search
+    Rewrite -->|Still unclear| Form
+    Search --> Gate{"Does the evidence support an answer?"}
+    Gate -->|One detail missing and no prior clarification| Ask
+    Gate -->|Insufficient or conflicting| Form
+    Gate -->|Supported| Verify{"Does the draft pass verification?"}
+    Verify -->|Yes| Answer["Show answer and sources"]
+    Verify -->|No| Form["Offer human assistance"]
+    Form -->|Customer submits email and question| Queue[("SQLite review queue")]
+    Queue --> Staff["Staff follow up by email and record the outcome"]
+```
+
+If a provider fails or returns invalid output, the app offers the same support
+form. Opening the form does not create a case. The customer must submit it.
+
 ## Corpus and indexing
+
+The notebook prepares the vector index offline. At runtime, both search
+methods use the same document IDs to connect search results to local text.
+
+```mermaid
+flowchart TD
+    Files["10 FAQs, 5 manuals and 10 resolved tickets"] --> Docs["Validate and load LangChain documents"]
+    Docs -->|Offline ingestion| Embed["Embed titles and bodies via OpenRouter"]
+    Embed --> Index[("Pinecone vector index")]
+    Docs -->|Local corpus| BM["BM25 keyword search"]
+    Query["Standalone customer query"] --> BM
+    Query --> Vector["Embed query via OpenRouter"]
+    Vector --> Semantic["Cosine similarity search"]
+    Index --> Semantic
+    BM -->|Up to 5 matches| Fusion["Weighted reciprocal rank fusion by document ID"]
+    Semantic -->|Up to 5 matches| Fusion
+    Fusion --> Text["Load local text for the top 5 unique IDs"]
+    Text --> Evidence["Assess evidence and draft a response"]
+```
+
 
 The shared loader reads 10 FAQs, 5 manuals and 10 historical resolutions from
 data. Each must have a unique string ID, matching source, title and content.
