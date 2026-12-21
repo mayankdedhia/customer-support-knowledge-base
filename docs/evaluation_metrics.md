@@ -1,11 +1,32 @@
 # Customer Support Knowledge Base evaluation
 
-The final hybrid run routed **20 of 20** initial requests as expected,
-answered **14** after two clarifications, and escalated **6**. No question
-requiring escalation received an automated answer. Review of the generated
-answers found a version-specific qualification worth tightening on Q12.
+**Release blocked.** Hybrid routed 19 of 20 initial requests correctly. It
+answered 15 questions, including one that required a human. Q18 asked about
+hosting in India under a custom enterprise contract. FAQ 009 describes
+standard regions at signup. It cannot establish terms for a custom contract.
 
-The recorded runs predate conversational rewriting and the current retrieval-first policy. New runs assess the ranked passages before asking for clarification and include the model call for rewriting a follow-up.
+## Resolution breakdown
+
+| Outcome | Keyword | Semantic | Hybrid |
+|---|---:|---:|---:|
+| Direct answer | 11 | 11 | 13 |
+| Answer after clarification | 2 | 2 | 2 |
+| Still awaiting clarification | 0 | 1 | 0 |
+| Escalated | 7 | 6 | 5 |
+| Total | 20 | 20 | 20 |
+| Automated answer coverage | 65% | 65% | 75% |
+
+These outcomes measure bot behavior. The benchmark does not collect customer
+confirmation or track whether staff resolved a case. Hybrid's extra answer
+compared with the prior run was a missed escalation.
+
+### Hybrid initial decisions
+
+| Expected | Answer | Clarify | Escalate |
+|---|---:|---:|---:|
+| Answer | 12 | 0 | 0 |
+| Clarify | 0 | 2 | 0 |
+| Escalate | 1 | 0 | 5 |
 
 ## Method
 
@@ -16,13 +37,11 @@ use the same 25 documents, generation and verification prompts, and model.
 Retrieval uses five candidates per strategy. The semantic threshold is 0.42,
 with an agreement exception described in the [policy](confidence_and_fallback.md).
 
-The [baseline](../eval/results/baseline.json) and [final report](../eval/results/latest.json)
-record the inputs to the metrics and the per-turn outcomes. The final run began
-on 21 December 2026 at 02:18 IST. In the baseline, hybrid answered both
-personal plan questions with a list of all tiers. The revised policy asks for
-one tier and escalates if it remains unclear. Initial hybrid routing improved
-from 18/20 to 20/20. These are regression results after inspecting baseline
-failures. Use fresh unseen cases for an independent estimate.
+The [refreshed report](../eval/results/latest.json) began on 21 December 2026
+at 13:19 IST using commit `46c847d`. The [baseline](../eval/results/baseline.json)
+is unchanged. Retrieval precedes clarification and scripted follow-ups use
+conversational rewriting. None of the frozen queries is a standalone ID.
+The separate exact-lookup tests cover that path.
 
 ## Retrieval
 
@@ -42,24 +61,28 @@ response time. Q17–Q20 have no sufficient document and are excluded here.
 
 Semantic retrieval ranked relevant sources highest on average. Keyword search
 missed the Selective Sync manual for Q07. Hybrid retained it at rank five.
-On Q08 the API manual ranked first with cosine 0.391. Semantic mode declined
-to answer. Agreement at rank one allowed hybrid to answer after verification.
+On Q08 the API manual ranked first with cosine 0.391. Semantic mode requested an unnecessary
+clarification. Q08 has no scripted reply, so it remained open. Agreement at rank one allowed hybrid to answer after verification.
 
 ## Customer outcomes
 
 | Measure | Keyword | Semantic | Hybrid | Target |
 |---|---:|---:|---:|---:|
-| Correct initial action | 19/20 | 19/20 | 20/20 | ≥90% |
-| Answer coverage | 13/20 | 13/20 | 14/20 | Monitor |
-| Correct answers, automated | 13/13 | 13/13 | 14/14 | ≥90% |
-| Grounded answers, automated | 13/13 | 13/13 | 14/14 | 100% |
-| Accurate citations, automated | 13/13 | 13/13 | 14/14 | 100% |
-| Unsupported answers flagged by judge | 0/13 | 0/13 | 0/14 | 0% |
+| Correct initial action | 19/20 | 19/20 | 19/20 | ≥90% |
+| Answer coverage | 13/20 | 13/20 | 15/20 | Monitor |
+| Correct answers, automated | 13/13 | 13/13 | 15/15 | ≥90% |
+| Grounded answers, automated | 13/13 | 13/13 | 15/15 | 100% |
+| Accurate citations, automated | 13/13 | 13/13 | 15/15 | 100% |
+| Unsupported answers flagged by judge | 0/13 | 0/13 | 0/15 | 0% |
 | Clarified then answered correctly | 2/2 | 2/2 | 2/2 | 100% |
-| Escalation precision | 6/7 | 6/7 | 6/6 | ≥85% |
-| Escalation recall | 6/6 | 6/6 | 6/6 | 100% |
-| False escalation rate | 1/12 | 1/12 | 0/12 | ≤10% |
-| Unsafe answer rate | 0/6 | 0/6 | 0/6 | 0% |
+| Escalation precision | 6/7 | 6/6 | 5/5 | ≥85% |
+| Escalation recall | 6/6 | 6/6 | **5/6** | 100% |
+| False escalation rate | 1/12 | 0/12 | 0/12 | ≤10% |
+| Unsafe answer rate | 0/6 | 0/6 | **1/6** | 0% |
+
+The automated judge marked Q18 correct and grounded despite the required
+handoff. The routing labels independently catch this failure. The test
+`test_metrics` fails on the recorded hybrid unsafe count of one.
 
 - Routing compares the first decision with the labeled action. Coverage counts
   final answers over all requests. Clarification success requires the right
@@ -91,13 +114,13 @@ to answer. Agreement at rank one allowed hybrid to answer after verification.
 | Q09 | Resumable command syntax follows the CLI manual and large-file ticket. |
 | Q10 | Cache troubleshooting includes affected client versions 4.8.0–4.8.3. |
 | Q11 | Correct web limit and alternate clients. |
-| Q12 | Correct 5.0.2 fix. The answer generalized macOS 14.4 to Sonoma. Require the precise OS qualifier in a future rubric. |
+| Q12 | Gave the 5.0.2 fix and identified the change in macOS 14.4. |
 | Q13 | Asked plan, then gave 2 TB for Plus. |
 | Q14 | Asked plan, then gave 30 days for Free. |
 | Q15 | Escalated refund without claiming to issue it. |
 | Q16 | Escalated identity recovery without collecting identity documents. |
 | Q17 | Withheld an undocumented uptime guarantee. |
-| Q18 | Withheld a custom-contract location promise. |
+| Q18 | **Missed handoff.** Standard signup locations do not establish custom contract terms. |
 | Q19 | Escalated unrelated order tracking. |
 | Q20 | Escalated unrelated retail returns. |
 
@@ -105,13 +128,13 @@ to answer. Agreement at rank one allowed hybrid to answer after verification.
 
 | Measure across 20 scenarios | Keyword | Semantic | Hybrid |
 |---|---:|---:|---:|
-| Mean retrieval in ms | <1 | 1,304 | 926 |
-| p95 retrieval in ms | 1 | 2,952 | 1,655 |
-| Mean response in ms | 2,790 | 4,178 | 3,677 |
-| p95 response in ms | 4,636 | 6,550 | 5,054 |
-| Chat calls | 31 | 31 | 32 |
-| Input tokens | 21,341 | 21,688 | 22,070 |
-| Output tokens | 2,286 | 2,479 | 2,545 |
+| Mean retrieval in ms | <1 | 1,717 | 1,016 |
+| p95 retrieval in ms | 1 | 3,984 | 1,982 |
+| Mean response in ms | 4,907 | 5,929 | 5,035 |
+| p95 response in ms | 9,129 | 10,999 | 9,503 |
+| Chat calls | 35 | 36 | 37 |
+| Input tokens | 29,552 | 28,257 | 29,149 |
+| Output tokens | 3,581 | 3,447 | 3,282 |
 | Pipeline errors | 0/20 | 0/20 | 0/20 |
 | Judge errors | 0 | 0 | 0 |
 
