@@ -1,0 +1,17 @@
+.env
+.venv/
+.cache/
+__pycache__/
+*.pyc
+storage/
+*.db*
+*.log
+.ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/
+.streamlit/secrets.toml
+
+.vscode/
+.DS_Store
+.env.*
+!.env.example

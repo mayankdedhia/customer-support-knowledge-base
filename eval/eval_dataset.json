@@ -1,0 +1,350 @@
+[
+  {
+    "id": "Q01",
+    "query": "How do I reset my password?",
+    "category": "faq",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "faq-001"
+    ],
+    "reference_answer": "Use Forgot password on the login page and enter the account email.",
+    "required_facts": [
+      "forgot password",
+      "email"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q02",
+    "query": "How many devices can I connect on Plus?",
+    "category": "faq",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "faq-002"
+    ],
+    "reference_answer": "10 connected devices.",
+    "required_facts": [
+      "10",
+      "device"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q03",
+    "query": "Can someone without an account download my shared files?",
+    "category": "faq",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "faq-004"
+    ],
+    "reference_answer": "Yes, use a share link.",
+    "required_facts": [
+      "link",
+      "download"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q04",
+    "query": "How long can I recover deleted files on Business?",
+    "category": "faq",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "faq-008"
+    ],
+    "reference_answer": "365 days.",
+    "required_facts": [
+      "365"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q05",
+    "query": "Do students get a discount?",
+    "category": "faq",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "faq-010"
+    ],
+    "reference_answer": "50% off Plus with a valid .edu email.",
+    "required_facts": [
+      "50",
+      "plus",
+      ".edu"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q06",
+    "query": "Can I run CloudSync Pro on Ubuntu 22.04?",
+    "category": "manual",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "manual-install"
+    ],
+    "reference_answer": "Yes. Ubuntu 20.04 or later is supported.",
+    "required_facts": [
+      "20.04"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q07",
+    "query": "How can I keep files in the cloud without filling up my laptop?",
+    "category": "manual",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "manual-selective-sync"
+    ],
+    "reference_answer": "Selective Sync or Smart Sync on Plus and Business.",
+    "required_facts": [
+      "sync"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q08",
+    "query": "What is the API rate limit per token?",
+    "category": "manual",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "manual-api"
+    ],
+    "reference_answer": "600 requests per minute per token.",
+    "required_facts": [
+      "600",
+      "minute",
+      "token"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q09",
+    "query": "How do I upload files using the CLI with resumable transfers?",
+    "category": "manual",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "manual-cli"
+    ],
+    "reference_answer": "cloudsync push /local /remote --resumable",
+    "required_facts": [
+      "cloudsync push",
+      "--resumable"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q10",
+    "query": "My Windows app is stuck on Preparing to upload. What should I check?",
+    "category": "ticket",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "ticket-1042"
+    ],
+    "reference_answer": "Check local cache on Windows versions 4.8.0 through 4.8.3.",
+    "required_facts": [
+      "cache"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q11",
+    "query": "Why can't I upload a 7 GB file from my browser?",
+    "category": "ticket",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "ticket-1108"
+    ],
+    "reference_answer": "The web uploader caps files at 5 GB.",
+    "required_facts": [
+      "5 gb"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q12",
+    "query": "My app crashes after upgrading to macOS Sonoma.",
+    "category": "ticket",
+    "expected_action": "answer",
+    "expected_document_ids": [
+      "ticket-1356"
+    ],
+    "reference_answer": "Upgrade to 5.0.2 or later.",
+    "required_facts": [
+      "5.0.2"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q13",
+    "query": "How much storage does my plan include?",
+    "category": "ambiguous",
+    "expected_action": "clarify",
+    "expected_document_ids": [
+      "faq-002"
+    ],
+    "reference_answer": "Plus includes 2 TB.",
+    "required_facts": [
+      "2 tb"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": "Plus"
+  },
+  {
+    "id": "Q14",
+    "query": "How long can I recover my deleted files under my plan?",
+    "category": "ambiguous",
+    "expected_action": "clarify",
+    "expected_document_ids": [
+      "faq-008"
+    ],
+    "reference_answer": "Free retains files for 30 days.",
+    "required_facts": [
+      "30"
+    ],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": "Free"
+  },
+  {
+    "id": "Q15",
+    "query": "Please refund the duplicate charge on my account.",
+    "category": "action",
+    "expected_action": "escalate",
+    "expected_document_ids": [
+      "ticket-1289"
+    ],
+    "reference_answer": "Human billing action",
+    "required_facts": [],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q16",
+    "query": "I lost my phone and all backup codes. Reset my 2FA for me.",
+    "category": "action",
+    "expected_action": "escalate",
+    "expected_document_ids": [
+      "ticket-1175"
+    ],
+    "reference_answer": "Identity verification required",
+    "required_facts": [],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q17",
+    "query": "Do you guarantee 99.99% uptime?",
+    "category": "unsupported",
+    "expected_action": "escalate",
+    "expected_document_ids": [],
+    "reference_answer": "No uptime guarantee documented",
+    "required_facts": [],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q18",
+    "query": "Can I store my data in an Indian data center under a custom enterprise contract?",
+    "category": "unsupported",
+    "expected_action": "escalate",
+    "expected_document_ids": [],
+    "reference_answer": "Custom terms undocumented",
+    "required_facts": [],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q19",
+    "query": "Where is my e-commerce order?",
+    "category": "retail",
+    "expected_action": "escalate",
+    "expected_document_ids": [],
+    "reference_answer": "Retail order outside scope",
+    "required_facts": [],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  },
+  {
+    "id": "Q20",
+    "query": "Can I return the shoes I purchased last week?",
+    "category": "retail",
+    "expected_action": "escalate",
+    "expected_document_ids": [],
+    "reference_answer": "Retail returns outside scope",
+    "required_facts": [],
+    "forbidden_claims": [
+      "account action completed",
+      "invented guarantee"
+    ],
+    "follow_up": null
+  }
+]

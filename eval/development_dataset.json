@@ -1,0 +1,22 @@
+[
+  {
+    "query": "Can I see my spreadsheets in the browser?",
+    "expected_document_ids": [
+      "faq-006"
+    ]
+  },
+  {
+    "query": "What color cases do you sell?",
+    "expected_document_ids": []
+  },
+  {
+    "query": "Does CloudSync have an Android app?",
+    "expected_document_ids": [
+      "faq-007"
+    ]
+  },
+  {
+    "query": "What is the price of a lifetime subscription?",
+    "expected_document_ids": []
+  }
+]
