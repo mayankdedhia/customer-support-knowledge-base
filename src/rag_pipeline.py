@@ -4,11 +4,11 @@ from functools import lru_cache
 from time import perf_counter
 
 from src import config as c
-from src.confidence import human_request, safe_clarification, supported
+from src.confidence import eligible_ids, human_request, safe_clarification, supported
 from src.data_loader import load_docs
-from src.prompts import DRAFT, REPHRASE, REWRITE, ROUTE, VERIFY
+from src.prompts import DRAFT, REPHRASE, REWRITE, VERIFY, WEAK_MATCH
 from src.retriever import Retriever
-from src.schemas import Check, Draft, Rephrase, Result, Rewrite, Route
+from src.schemas import Check, Draft, Rephrase, Result, Rewrite, WeakMatch
 
 
 @lru_cache
@@ -97,30 +97,41 @@ def respond(
             q = rewrite_followup(previous, clarification, q, out)
             if not q:
                 return out
-        else:
-            titles = [d.metadata["title"] for d in retriever.docs.values()]
-            route = ask(ROUTE, {"question": q, "article_titles": titles}, Route, out)
-            out.routing = {**route.model_dump(), "decision": route.decision}
-            if route.decision != "retrieve":
-                out.reason = route.reason
-                if route.decision == "clarify":
-                    clarify_once(out, route.clarification_question, previous)
-                else:
-                    out.message = "A support specialist can help with this request."
-                return out
         out.hits, out.retrieval_ms = retriever.run(q, mode)
         if not out.hits:
             return out
         docs = {r["id"]: retriever.docs[r["id"]].page_content for r in out.hits}
-        draft = ask(DRAFT, dict(question=q, sources=docs), Draft, out)
+        eligible = eligible_ids(out.hits, mode, threshold)
+        if not eligible:
+            if not previous:
+                match = ask(WEAK_MATCH, dict(question=q, sources=docs), WeakMatch, out)
+                out.assessment = match.model_dump()
+                out.reason = match.reason
+                excerpt = " ".join(match.relevant_excerpt.split())
+                if (
+                    match.decision == "clarify"
+                    and excerpt
+                    and any(excerpt in " ".join(body.split()) for body in docs.values())
+                ):
+                    clarify_once(out, match.clarification_question, previous)
+            return out
+        draft = ask(
+            DRAFT,
+            dict(question=q, sources=docs, eligible_for_answer=sorted(eligible)),
+            Draft,
+            out,
+        )
         out.assessment = draft.model_dump(exclude={"answer"})
         out.reason = draft.reason
-        if draft.requires_human_action:
+        if draft.requires_human_action or draft.request_type == "private_action":
             return out
-        if draft.evidence_status == "ambiguous":
+        if draft.evidence_status == "ambiguous" or (
+            draft.evidence_status == "sufficient"
+            and draft.request_type in {"personal_missing_category", "unclear_task"}
+        ):
             clarify_once(out, draft.clarification_question, previous)
             return out
-        if not supported(draft, out.hits, mode, threshold):
+        if not supported(draft, eligible):
             out.reason = "Evidence gate — " + draft.evidence_status
             return out
         ids = list(dict.fromkeys(draft.supporting_document_ids))
@@ -142,5 +153,11 @@ def respond(
         out.reason = "Provider or configuration failure — " + type(e).__name__
         out.message = "Automated support is temporarily unavailable. You can request human assistance."
     finally:
+        out.routing = {
+            "decision": out.action,
+            "reason": out.reason,
+            "intent": out.assessment.get("intent"),
+            "retrieval_mode": mode if out.hits else None,
+        }
         out.elapsed_ms = round((perf_counter() - start) * 1000)
     return out

@@ -79,35 +79,33 @@ def test_password_setup_and_rotation(monkeypatch, tmp_path):
 
 
 def classify_login(system, data, schema, result):
-    from src.schemas import Rewrite, Route
+    from src.schemas import Draft, Rewrite
 
     if schema is Rewrite:
         return Rewrite(status="unresolved", query="")
-    assert schema is Route
-    if data["question"] == "login":
-        return Route(
-            customer_context="unspecified",
-            intent="missing_customer_detail",
-            clarification_question="Which method, SSO or CLI?",
-            reason="Missing method",
-        )
-    return Route(
-        customer_context="specific",
-        intent="clear_question",
-        clarification_question="",
-        reason="Specific method",
+    assert schema is Draft and "manual-admin-sso" in data["sources"]
+    return Draft(
+        intent="login",
+        request_type="specific",
+        customer_context="missing",
+        evidence_status="ambiguous",
+        requires_human_action=False,
+        supporting_document_ids=[],
+        answer="",
+        clarification_question="Which method, SSO or CLI?",
+        reason="Missing method",
+    )
+
+
+def mock_login(monkeypatch):
+    monkeypatch.setattr("src.rag_pipeline.ask", classify_login)
+    monkeypatch.setattr(
+        "src.retriever.semantic", lambda q, docs: {"manual-admin-sso": 0.51}
     )
 
 
 def test_login_clarifies_before_handoff(monkeypatch):
-    from src import rag_pipeline
-
-    monkeypatch.setattr(rag_pipeline, "ask", classify_login)
-
-    def unexpected_retrieval(*args, **kwargs):
-        raise AssertionError("Clarification should skip retrieval")
-
-    monkeypatch.setattr(rag_pipeline.Retriever, "run", unexpected_retrieval)
+    mock_login(monkeypatch)
     a = start()
     a.chat_input[0].set_value("login").run()
     assert not a.exception and a.chat_input and not a.text_input
@@ -121,7 +119,7 @@ def test_login_clarifies_before_handoff(monkeypatch):
 def test_followup_stays_above_input_while_waiting(monkeypatch):
     import streamlit as st
 
-    monkeypatch.setattr("src.rag_pipeline.ask", classify_login)
+    mock_login(monkeypatch)
 
     a = start()
     a.chat_input[0].set_value("login").run()
@@ -160,7 +158,7 @@ def test_login_then_sso_uses_standalone_evidence(monkeypatch):
         return [{"id": "manual-admin-sso", "similarity": 0.61}], 1
 
     def ask(system, data, schema, result):
-        if schema is pipeline.Route:
+        if schema is Draft and data["question"] == "login":
             return classify_login(system, data, schema, result)
         if schema is pipeline.Rewrite:
             assert data["original"] == "login" and data["reply"] == "SSO"
@@ -170,6 +168,8 @@ def test_login_then_sso_uses_standalone_evidence(monkeypatch):
         if schema is Draft:
             return Draft(
                 intent="SSO",
+                request_type="specific",
+                customer_context="",
                 evidence_status="sufficient",
                 requires_human_action=False,
                 supporting_document_ids=["manual-admin-sso"],
@@ -192,6 +192,6 @@ def test_login_then_sso_uses_standalone_evidence(monkeypatch):
     a.chat_input[0].set_value("login").run()
     a.chat_input[0].set_value("SSO").run()
     assert not a.exception and a.chat_input and not a.text_input
-    assert queries == ["SSO", "SSO"]
+    assert queries == ["SSO", "login", "SSO"]
     assert a.session_state["history"][-1]["ids"] == direct.citations
     assert a.chat_message[-1].text[0].value == direct.message

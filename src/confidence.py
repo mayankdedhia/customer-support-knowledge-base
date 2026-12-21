@@ -13,22 +13,15 @@ def human_request(q):
     )
 
 
-def supported(draft, hits, mode, threshold=None):
+def eligible_ids(hits, mode, threshold=None):
+    """Only sources passing the existing retrieval gate may support a reply."""
     threshold = c.MIN_SIM if threshold is None else threshold
-    ids = set(draft.supporting_document_ids)
-    selected = [r for r in hits if r["id"] in ids]
-    if (
-        draft.evidence_status != "sufficient"
-        or draft.requires_human_action
-        or not draft.answer.strip()
-        or not ids
-        or len(selected) != len(ids)
-    ):
-        return False
     if mode == "keyword":
-        return all(r["bm25_rank"] for r in selected)
-    return all(
-        r["similarity"] is not None
+        return {r["id"] for r in hits if r["bm25_rank"]}
+    return {
+        r["id"]
+        for r in hits
+        if r["similarity"] is not None
         and (
             r["similarity"] >= threshold
             or (
@@ -38,7 +31,17 @@ def supported(draft, hits, mode, threshold=None):
                 and r["similarity"] >= threshold * 0.9
             )
         )
-        for r in selected
+    }
+
+
+def supported(draft, eligible):
+    ids = set(draft.supporting_document_ids)
+    return bool(
+        draft.evidence_status == "sufficient"
+        and not draft.requires_human_action
+        and draft.answer.strip()
+        and ids
+        and ids <= eligible
     )
 
 

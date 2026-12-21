@@ -13,13 +13,20 @@ Neither a rank nor a cosine score is a probability of correctness.
 | Provider exception, invalid output or failed verification | Withhold the draft and offer the form |
 | All checks pass | Show a concise answer with source labels |
 
-After explicit handoff and account-action checks, an OpenRouter classifier
-reads the first question and the article titles. The model chooses the route
-and writes any clarification. A safety check limits the output to one short
-question and screens for sensitive requests. If rejected, the model can
-rephrase it once before display. A second rejection triggers handoff. The evidence assessment can also
-identify missing customer context after retrieval. Both stages share the
-same one-question limit. Missing company knowledge calls for a handoff.
+After explicit handoff and account-action checks, the assistant searches
+the knowledge base. The model assesses ranked passages and which IDs qualify
+as evidence. For a useful overview or a documented answer, it can respond
+without asking for optional details. If competing answers depend on a
+customer detail, it can ask one question. A low score alone cannot justify
+clarification. When no candidate meets the threshold, the model can only clarify or
+escalate. A clarification requires a supporting excerpt found verbatim in
+the retrieved text. If the question is already clear or the subject is
+absent, offer a handoff. The confidence and verification checks still apply
+to every answer.
+
+A safety check screens the question. If rejected, the model can rephrase it
+once before display. A second rejection triggers handoff. The customer gets
+at most one clarification, and the reply is rewritten before a fresh search.
 
 The contact email is entered separately and never sent through retrieval or
 generation. Email-like strings are masked in chat prompts. This limited redaction

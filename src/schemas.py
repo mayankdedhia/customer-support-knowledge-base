@@ -3,26 +3,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class Route(BaseModel):
-    customer_context: str
-    intent: Literal[
-        "private_state",
-        "human_action",
-        "outside_scope",
-        "overview",
-        "missing_customer_detail",
-        "clear_question",
-    ]
+class WeakMatch(BaseModel):
+    relevant_excerpt: str
+    decision: Literal["clarify", "escalate"]
     reason: str
     clarification_question: str
-
-    @property
-    def decision(self):
-        if self.intent == "missing_customer_detail":
-            return "clarify"
-        if self.intent in {"clear_question", "overview"}:
-            return "retrieve"
-        return "escalate"
 
 
 class Rephrase(BaseModel):
@@ -36,13 +21,21 @@ class Rewrite(BaseModel):
 
 class Draft(BaseModel):
     intent: str
+    customer_context: str
+    request_type: Literal[
+        "general",
+        "specific",
+        "personal_missing_category",
+        "unclear_task",
+        "private_action",
+    ]
+    reason: str
+    clarification_question: str
     evidence_status: Literal[
         "sufficient", "partial", "conflicting", "missing", "ambiguous"
     ]
     requires_human_action: bool
     supporting_document_ids: list[str]
-    clarification_question: str
-    reason: str
     answer: str
 
 

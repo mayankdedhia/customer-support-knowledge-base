@@ -63,8 +63,13 @@ def test_intents(monkeypatch):
     monkeypatch.setattr(
         bot,
         "ask",
-        lambda *args: bot.Route(
+        lambda *args: Draft(
+            request_type="specific",
             customer_context="unspecified",
+            evidence_status="ambiguous",
+            requires_human_action=False,
+            supporting_document_ids=[],
+            answer="",
             intent="missing_customer_detail",
             clarification_question="Which tier?",
             reason="Missing tier",
@@ -91,15 +96,10 @@ def test_intents(monkeypatch):
 )
 def test_policy(monkeypatch, status, verified, ids, expected):
     def ask(system, data, schema, result):
-        if schema == bot.Route:
-            return bot.Route(
-                customer_context="specific",
-                intent="clear_question",
-                clarification_question="",
-                reason="Clear",
-            )
         if schema == Draft:
             return Draft(
+                request_type="specific",
+                customer_context="",
                 intent="help",
                 evidence_status=status,
                 requires_human_action=False,
@@ -154,22 +154,25 @@ def test_generic_routing(monkeypatch, decision, question, expected):
     def route(system, data, schema, result):
         if schema is bot.Rephrase:
             return schema(question=question)
-        assert schema is bot.Route
-        assert len(data["article_titles"]) == 25
-        assert data["question"] == "Something went wrong"
-        return schema(
-            customer_context="unspecified",
-            intent="missing_customer_detail"
-            if decision == "clarify"
-            else "human_action",
+        assert schema is Draft
+        assert data["question"] == "file upload"
+        assert data["sources"] and "ticket-1108" in data["eligible_for_answer"]
+        return Draft(
+            request_type="specific",
+            customer_context="",
+            intent="upload",
+            evidence_status="ambiguous",
+            requires_human_action=decision == "escalate",
+            supporting_document_ids=[],
             clarification_question=question,
             reason="classification",
+            answer="",
         )
 
     monkeypatch.setattr(bot, "ask", route)
-    r = bot.respond("Something went wrong")
-    assert not r.error and not r.hits and r.action == expected
-    assert r.routing["decision"] == decision
+    r = bot.respond("file upload", "keyword")
+    assert not r.error and r.hits and r.action == expected
+    assert r.routing["decision"] == expected
     if expected == "clarify":
         assert r.message == question.split("?")[0] + "?"
 
@@ -180,6 +183,8 @@ def test_no_second_clarification(monkeypatch):
             return schema(status="resolved", query="file upload")
         assert schema is Draft
         return Draft(
+            request_type="specific",
+            customer_context="",
             intent="upload",
             evidence_status="ambiguous",
             requires_human_action=False,
@@ -240,9 +245,14 @@ def test_rewrite_failure_fails_closed(monkeypatch):
 
 def test_rephrase_before_display(monkeypatch):
     def ask(system, data, schema, result):
-        if schema is bot.Route:
+        if schema is Draft:
             return schema(
+                request_type="specific",
                 customer_context="unspecified",
+                evidence_status="ambiguous",
+                requires_human_action=False,
+                supporting_document_ids=[],
+                answer="",
                 intent="missing_customer_detail",
                 reason="Unclear sign in method",
                 clarification_question="What is your password?",
@@ -252,5 +262,73 @@ def test_rephrase_before_display(monkeypatch):
         return schema(question="Which sign-in method are you using?")
 
     monkeypatch.setattr(bot, "ask", ask)
-    r = bot.respond("login")
+    r = bot.respond("login", "keyword")
     assert r.action == "clarify" and r.message == "Which sign-in method are you using?"
+
+
+@pytest.mark.parametrize(
+    "status,action",
+    [("sufficient", "answer"), ("ambiguous", "clarify"), ("missing", "escalate")],
+)
+def test_hybrid_evidence_precedes_decision(monkeypatch, status, action):
+    from src import retriever
+
+    def semantic(query, docs):
+        assert query == "storage"
+        return {"faq-002": 0.63, "faq-008": 0.25}
+
+    def ask(system, data, schema, result):
+        if schema is Check:
+            return Check(
+                all_claims_supported=True,
+                fully_answers_question=True,
+                citations_correct=True,
+                customer_safe=True,
+            )
+        assert schema is Draft
+        assert "faq-002" in data["sources"] and data["eligible_for_answer"] == [
+            "faq-002"
+        ]
+        return Draft(
+            intent="storage",
+            request_type="specific",
+            customer_context="",
+            reason="assessed passages",
+            evidence_status=status,
+            requires_human_action=False,
+            supporting_document_ids=["faq-002"],
+            clarification_question="Which plan?",
+            answer="Plus includes 2 TB.",
+        )
+
+    monkeypatch.setattr(retriever, "semantic", semantic)
+    monkeypatch.setattr(bot, "ask", ask)
+    result = bot.respond("storage")
+    assert not result.error and result.action == action
+    assert result.hits[0]["bm25_rank"] == result.hits[0]["vector_rank"] == 1
+    assert result.routing["retrieval_mode"] == "hybrid"
+    if action != "answer":
+        assert "2 TB" not in result.message
+
+
+@pytest.mark.parametrize(
+    "excerpt,expected",
+    [("SAML 2.0", "clarify"), ("", "escalate"), ("unsupported assertion", "escalate")],
+)
+def test_weak_hybrid_match_requires_documented_context(monkeypatch, excerpt, expected):
+    monkeypatch.setattr(
+        "src.retriever.semantic", lambda q, docs: {"manual-admin-sso": 0.22}
+    )
+
+    def ask(system, data, schema, result):
+        assert schema is bot.WeakMatch
+        return schema(
+            decision="clarify",
+            reason="method",
+            relevant_excerpt=excerpt,
+            clarification_question="Which sign-in method?",
+        )
+
+    monkeypatch.setattr(bot, "ask", ask)
+    r = bot.respond("login")
+    assert not r.error and r.hits and r.action == expected and not r.citations

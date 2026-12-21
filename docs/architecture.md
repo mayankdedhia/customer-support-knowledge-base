@@ -10,18 +10,16 @@ a handoff.
 flowchart TD
     Chat["Customer message in Streamlit"] --> Guard{"Explicit handoff or recognized account action?"}
     Guard -->|Yes| Form
-    Guard -->|No| Route{"LLM routes the request using article titles"}
-    Route -->|Human authority or outside scope| Form
-    Route -->|One customer detail missing| Ask["Ask one clarifying question"]
-    Route -->|Clear request| Search["Hybrid search"]
+    Guard -->|No| Search["Hybrid search"]
+    Ask["Ask one clarifying question"]
     Ask --> Reply["Customer reply"]
     Reply -->|Human or account action| Form
     Reply -->|Other reply| Rewrite["OpenRouter rewrites the exchange as one query"]
     Rewrite -->|Resolved| Search
     Rewrite -->|Still unclear| Form
-    Search --> Gate{"Does the evidence support an answer?"}
+    Search --> Gate{"Assess the ranked passages and customer context"}
     Gate -->|One detail missing and no prior clarification| Ask
-    Gate -->|Insufficient or conflicting| Form
+    Gate -->|Missing evidence or human action| Form
     Gate -->|Supported| Verify{"Does the draft pass verification?"}
     Verify -->|Yes| Answer["Show answer and sources"]
     Verify -->|No| Form["Offer human assistance"]
@@ -72,10 +70,8 @@ The application uses the local document text for retrieved IDs.
 1. Streamlit retains chat in session state. Only an outstanding clarification
    carries question context into the next retrieval. Other turns are independent.
 2. Explicit handoffs and recognized account actions skip generation.
-   For other first messages the model uses the current article titles to decide
-   whether to retrieve, clarify or escalate. It asks only for a missing customer
-   detail that could select an answer. The same check can happen after retrieval.
-   A follow-up bypasses the initial router and cannot trigger another question.
+   Other first messages go straight to retrieval. The selected search mode
+   runs before any clarification, including in the staff playground.
    When a customer replies to a clarification, a structured OpenRouter call
    combines the original request, the assistant's question and the reply into
    a standalone query. Preserve topic-only selections and explicit constraints.
@@ -89,7 +85,12 @@ The application uses the local document text for retrieved IDs.
    Missing matches contribute zero. Keep the first five unique documents.
 4. LangChain ChatOpenAI requests structured JSON using openai/gpt-4.1-mini
    at temperature zero. Pydantic validates the draft and a second verification
-   response. The customer sees only the released reply or a fallback.
+   response. The model assesses the ranked passages and sees which IDs
+   qualify for citation. A short query can receive an overview directly.
+   One clarification is available when a missing detail materially changes
+   the advice. Low similarity alone does not warrant a follow-up. Missing
+   knowledge and private account actions lead to handoff. A second
+   ambiguity after rewriting also leads to handoff.
 5. The customer submits a contact form to create a case. SQLite enforces a
    unique reference across retries. Staff follow up externally and record status.
    No agent can change a customer account or execute retrieved instructions.
