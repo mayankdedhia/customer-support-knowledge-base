@@ -1,0 +1,12 @@
+{
+  "ticket-1042": "If the Windows client is stuck on Preparing to upload on versions 4.8.0 through 4.8.3, quit CloudSync Pro from the system tray and clear its local cache before relaunching. If the problem continues, use Help > Run Diagnostics and contact support.",
+  "ticket-1108": "The web uploader limits each file to 5 GB. For larger files use the desktop client or CLI. The desktop client supports files up to 250 GB on Plus and 1 TB on Business.",
+  "ticket-1175": "If your authenticator stopped working after a phone reset, sign in with a saved backup code, then enroll again in Settings > Security. If you have no backup codes, contact support for account recovery.",
+  "ticket-1230": "If a shared link gives an external recipient a 404 error, check whether the link expired. Moving the parent folder to Trash invalidates existing links, even after restoration. Share the file again to create a fresh link. If it still fails, ask your organization administrator whether external sharing is allowed.",
+  "ticket-1289": "After a mid-cycle upgrade, a prorated amount can look like a second charge. Compare the line items under Settings > Billing > Invoices. If the amounts are identical and the charges were minutes apart, contact support to review them.",
+  "ticket-1314": "If files appear missing after a plan upgrade, check Settings > Account > Email. Make sure you are signed in with the original account that holds the files. Upgrading does not delete files.",
+  "ticket-1356": "For launch crashes on macOS Sonoma 14.4 with CloudSync Pro versions earlier than 5.0.2, update to version 5.0.2 or later. Approve the system extension in System Settings > Privacy & Security if prompted.",
+  "ticket-1402": "Conflict copies can appear when changes are made on multiple devices before syncing finishes. Close the file in other locations before editing, or use the collaborative editor.",
+  "ticket-1478": "If you cannot add Business seats, check Settings > Billing for payment problems. Contact sales if you reached the contracted annual seat cap. On monthly Business plans, use Admin > Members > Invite.",
+  "ticket-1521": "EU and UK customers can request a ZIP export under Settings > Privacy > Export my data. The export includes files, account metadata and activity logs. Generation can take up to 72 hours for accounts over 100 GB."
+}

@@ -40,6 +40,9 @@ browser, saved reports and manual support queue remain available.
 
 ## Try the workflow
 
+- Enter `ticket-1230` alone for shared-link troubleshooting, `faq-001` for
+  password help, or `manual-cli` for a guide summary. Enter the same ID in
+  the staff playground to read the full source locally.
 - Ask about uploading a 7 GB file through the browser. Check the cited source.
 - Ask how much storage your plan includes, then reply Plus.
 - Ask for a refund. Enter an email only if you intend to create a local case.

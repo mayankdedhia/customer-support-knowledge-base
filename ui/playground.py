@@ -1,7 +1,7 @@
 import streamlit as st
 
 from src.rag_pipeline import respond
-from src.retriever import MODES
+from src.retriever import MODES, document_id
 
 
 def render(docs):
@@ -9,13 +9,29 @@ def render(docs):
         "Retrieval strategy", MODES, index=2, horizontal=True, format_func=str.title
     )
     with st.form("try"):
-        q = st.text_input("Customer question", max_chars=1000)
+        q = st.text_input(
+            "Customer question or document ID",
+            max_chars=1000,
+            placeholder="Enter a question or an ID such as ticket-1230",
+        )
         if st.form_submit_button("Run query", type="primary") and q.strip():
-            with st.spinner("Retrieving and verifying…"):
-                st.session_state.run = (mode, q, respond(q, mode))
+            if document_id(q):
+                st.session_state.run = ("exact", q, None)
+            else:
+                with st.spinner("Retrieving and verifying…"):
+                    st.session_state.run = (mode, q, respond(q, mode))
     if "run" not in st.session_state:
         return
     used, query, r = st.session_state.run
+    if used == "exact":
+        doc = docs.get(document_id(query))
+        if doc is None:
+            st.info("No document matches that ID. Check the reference and try again.")
+        else:
+            st.caption(f"Exact ID match · {doc.metadata['source']} · {doc.id}")
+            st.subheader(doc.metadata["title"])
+            st.text(doc.page_content.split("\n\n", 1)[1])
+        return
     st.caption(f"Last run · {used} · {query}")
     for col, (name, value) in zip(
         st.columns(3),

@@ -7,7 +7,7 @@ from src import config as c
 from src.confidence import eligible_ids, human_request, safe_clarification, supported
 from src.data_loader import load_docs
 from src.prompts import DRAFT, REPHRASE, REWRITE, VERIFY, WEAK_MATCH
-from src.retriever import Retriever
+from src.retriever import Retriever, document_id
 from src.schemas import Check, Draft, Rephrase, Result, Rewrite, WeakMatch
 
 
@@ -75,6 +75,19 @@ def clarify_once(out, question, previous):
     out.message = question
 
 
+def verify_reply(out, question, answer, sources):
+    check = ask(
+        VERIFY, dict(question=question, answer=answer, sources=sources), Check, out
+    )
+    out.verification = check.model_dump()
+    if all(out.verification.values()):
+        out.action = "answer"
+        out.message = answer
+        out.citations = list(sources)
+    else:
+        out.reason = "Verification failed"
+
+
 def respond(
     question,
     mode="hybrid",
@@ -93,15 +106,54 @@ def respond(
             out.message = "A support specialist can help with this request."
             return out
         retriever = retriever or Retriever(load_docs())
-        if previous:
+        key = document_id(q)
+        if previous and not key:
             q = rewrite_followup(previous, clarification, q, out)
             if not q:
                 return out
+            if document_id(q):
+                out.reason = "A rewritten question cannot select a document by ID"
+                return out
+        if key:
+            mode = "exact"
         out.hits, out.retrieval_ms = retriever.run(q, mode)
         if not out.hits:
+            if key:
+                out.reason = "Unknown document ID"
+                out.message = "I couldn't find that reference. Check the ID or describe the issue."
             return out
-        docs = {r["id"]: retriever.docs[r["id"]].page_content for r in out.hits}
-        eligible = eligible_ids(out.hits, mode, threshold)
+        if key:
+            doc = retriever.docs[key]
+            if doc.metadata["source"] == "Ticket":
+                guidance = json.loads(
+                    (c.ROOT / "data/ticket_guidance.json").read_text(encoding="utf8")
+                ).get(key)
+                if not guidance:
+                    out.reason = "No customer guidance for this reference"
+                    return out
+                # Never ask the model to paraphrase an approved ticket response.
+                out.assessment = {
+                    "intent": "General troubleshooting",
+                    "evidence_status": "approved guidance",
+                }
+                out.reason = "Exact document reference"
+                verify_reply(
+                    out,
+                    "Give the general troubleshooting guidance for this issue.",
+                    guidance,
+                    {key: guidance},
+                )
+                return out
+            docs = {key: doc.page_content}
+            q = (
+                doc.metadata["title"]
+                if doc.metadata["source"] == "FAQ"
+                else "Summarize this guide: " + doc.metadata["title"]
+            )
+            eligible = {key}
+        else:
+            docs = {r["id"]: retriever.docs[r["id"]].page_content for r in out.hits}
+            eligible = eligible_ids(out.hits, mode, threshold)
         if not eligible:
             if not previous:
                 match = ask(WEAK_MATCH, dict(question=q, sources=docs), WeakMatch, out)
@@ -135,19 +187,7 @@ def respond(
             out.reason = "Evidence gate — " + draft.evidence_status
             return out
         ids = list(dict.fromkeys(draft.supporting_document_ids))
-        check = ask(
-            VERIFY,
-            dict(question=q, answer=draft.answer, sources={i: docs[i] for i in ids}),
-            Check,
-            out,
-        )
-        out.verification = check.model_dump()
-        if all(out.verification.values()):
-            out.action = "answer"
-            out.message = draft.answer
-            out.citations = ids
-        else:
-            out.reason = "Verification failed"
+        verify_reply(out, q, draft.answer, {i: docs[i] for i in ids})
     except Exception as e:
         out.error = True
         out.reason = "Provider or configuration failure — " + type(e).__name__
@@ -157,7 +197,7 @@ def respond(
             "decision": out.action,
             "reason": out.reason,
             "intent": out.assessment.get("intent"),
-            "retrieval_mode": mode if out.hits else None,
+            "retrieval_mode": mode if out.hits or mode == "exact" else None,
         }
         out.elapsed_ms = round((perf_counter() - start) * 1000)
     return out

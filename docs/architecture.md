@@ -10,10 +10,16 @@ a handoff.
 flowchart TD
     Chat["Customer message in Streamlit"] --> Guard{"Explicit handoff or recognized account action?"}
     Guard -->|Yes| Form
-    Guard -->|No| Search["Hybrid search"]
+    Guard -->|No| Reference{"Standalone document ID?"}
+    Reference -->|No| Search["Hybrid search"]
+    Reference -->|Yes| Lookup["Look up one local record"]
+    Lookup -->|Unknown or no public guidance| Form
+    Lookup -->|Ticket guidance| Verify
+    Lookup -->|FAQ or manual| Gate
     Ask["Ask one clarifying question"]
     Ask --> Reply["Customer reply"]
     Reply -->|Human or account action| Form
+    Reply -->|Standalone document ID| Lookup
     Reply -->|Other reply| Rewrite["OpenRouter rewrites the exchange as one query"]
     Rewrite -->|Resolved| Search
     Rewrite -->|Still unclear| Form
@@ -29,6 +35,24 @@ flowchart TD
 
 If a provider fails or returns invalid output, the app offers the same support
 form. Opening the form does not create a case. The customer must submit it.
+
+## Exact document references
+
+A whole ID such as `ticket-1230`, `faq-001` or `manual-cli` selects one
+record locally. Matching ignores capitalization and surrounding whitespace.
+Unknown references never fall back to a similar document. Questions containing
+an ID alongside other text continue through the normal question pipeline.
+
+- Staff can view the original record in the authenticated playground without
+  a model call or a connection to Pinecone.
+- Customer chat uses the matching FAQ or manual as its only source and
+  verifies the response. For ticket IDs, it returns the customer-facing
+  text from [ticket guidance](../data/ticket_guidance.json) verbatim after
+  a safety check. The original ticket body stays out of that request.
+  Missing guidance or a failed check leads to a handoff.
+- Keep the guidance in sync with ticket changes. It is a separate, manually
+  maintained resource outside the indexed corpus. The safety check cannot
+  independently confirm that the guidance matches the original ticket.
 
 ## Corpus and indexing
 
@@ -70,7 +94,7 @@ The application uses the local document text for retrieved IDs.
 1. Streamlit retains chat in session state. Only an outstanding clarification
    carries question context into the next retrieval. Other turns are independent.
 2. Explicit handoffs and recognized account actions skip generation.
-   Other first messages go straight to retrieval. The selected search mode
+   Standalone IDs use local lookup. Other first messages go to retrieval. The selected search mode
    runs before any clarification, including in the staff playground.
    When a customer replies to a clarification, a structured OpenRouter call
    combines the original request, the assistant's question and the reply into

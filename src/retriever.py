@@ -1,4 +1,5 @@
 import re
+from functools import cached_property
 from time import perf_counter
 
 from rank_bm25 import BM25Okapi
@@ -7,6 +8,16 @@ from src import config as c
 from src.vector_store import semantic
 
 MODES = ("keyword", "semantic", "hybrid")
+
+
+def document_id(query):
+    """Recognize a whole KB reference, never a fragment of a longer question."""
+    key = query.strip().casefold()
+    return (
+        key
+        if re.fullmatch(r"(?:faq|manual|ticket)-[a-z0-9]+(?:-[a-z0-9]+)*", key)
+        else None
+    )
 
 
 def tokens(s):
@@ -40,10 +51,17 @@ def fuse(bm, vec, mode):
 class Retriever:
     def __init__(self, docs):
         self.docs = docs
-        self.bm = BM25Okapi([tokens(d.page_content) for d in docs.values()])
+
+    @cached_property
+    def bm(self):
+        return BM25Okapi([tokens(d.page_content) for d in self.docs.values()])
 
     def run(self, q, mode="hybrid"):
         start = perf_counter()
+        key = document_id(q)
+        if key:
+            hits = [{"id": key, "match": "exact"}] if key in self.docs else []
+            return hits, round((perf_counter() - start) * 1000)
         bm = {}
         if mode != "semantic":
             scores = self.bm.get_scores(tokens(q))
