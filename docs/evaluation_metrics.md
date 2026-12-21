@@ -5,6 +5,8 @@ answered **14** after two clarifications, and escalated **6**. No question
 requiring escalation received an automated answer. Review of the generated
 answers found a version-specific qualification worth tightening on Q12.
 
+The recorded runs predate LLM-based follow-up rewriting. New runs include the additional model call on clarification replies.
+
 ## Method
 
 The [20 frozen scenarios](../eval/eval_dataset.json) include 12 direct answers

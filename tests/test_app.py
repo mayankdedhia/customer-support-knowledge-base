@@ -101,7 +101,8 @@ def test_followup_stays_above_input_while_waiting(monkeypatch):
     a = start()
     a.chat_input[0].set_value("login").run()
 
-    def pause(question, previous):
+    def pause(question, previous, clarification):
+        assert "SSO" in clarification
         assert (question, previous) == ("CLI", "login")
         st.stop()
 
@@ -134,6 +135,10 @@ def test_login_then_sso_uses_standalone_evidence(monkeypatch):
         return [{"id": "manual-admin-sso", "similarity": 0.61}], 1
 
     def ask(system, data, schema, result):
+        if schema is pipeline.Rewrite:
+            assert data["original"] == "login" and data["reply"] == "SSO"
+            assert "SSO" in data["clarification"]
+            return schema(status="resolved", query="SSO")
         assert data["question"] == "SSO"
         if schema is Draft:
             return Draft(

@@ -20,6 +20,13 @@ The application uses the local document text for retrieved IDs.
 1. Streamlit retains chat in session state. Only an outstanding clarification
    carries question context into the next retrieval. Other turns are independent.
 2. Explicit handoffs and recognized account actions skip generation.
+   When a customer replies to a clarification, a structured OpenRouter call
+   combines the original request, the assistant's question and the reply into
+   a standalone query. Preserve topic-only selections and explicit constraints.
+   Unresolved replies, human requests and invalid rewrites go to the support
+   form. Ordinary first questions skip this extra call. The resulting query
+   drives both retrieval and answer verification. Evaluation records it as
+   `rewritten_query` and counts the call in latency and token usage.
 3. BM25 ranks tokenized titles and bodies locally. Pinecone ranks query
    embeddings. Each returns up to five candidates. Fuse by stable ID using
    the sum of weight / (60 + one-based rank). Each weight starts at 0.5.

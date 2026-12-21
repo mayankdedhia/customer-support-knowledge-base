@@ -133,7 +133,11 @@ def render(docs):
                         "Searching support documents and checking the evidence…"
                     ),
                 ):
-                    result = respond(q, previous=prev)
+                    result = respond(
+                        q,
+                        previous=prev,
+                        clarification=s.history[-1]["text"] if prev else "",
+                    )
                 s.pop("submitted_question", None)
                 s.pop("previous", None)
                 s.last_question = prev + " — " + q if prev else q

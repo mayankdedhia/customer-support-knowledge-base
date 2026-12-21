@@ -55,12 +55,15 @@ def test_handoff(tmp_path):
         submit("bad", "invalid", "q", "manual", {}, path)
 
 
-def test_intents():
+def test_intents(monkeypatch):
     for q in ["please refund my last charge", "human", "reset my 2FA"]:
         r = bot.respond(q)
         assert r.action == "escalate" and not r.calls and not r.error
     q = "How much storage do I have?"
     assert bot.respond(q, "keyword").action == "clarify"
+    monkeypatch.setattr(
+        bot, "ask", lambda *args: bot.Rewrite(status="unresolved", query="")
+    )
     assert bot.respond("unsure", "keyword", q).action == "escalate"
     assert "@" not in bot.redact("hi user@example.com")
 
@@ -130,8 +133,40 @@ def test_sign_in_variants():
     assert bot.respond("I want a human", previous="login").action == "escalate"
 
 
-def test_sso_selection_preserves_specific_context():
-    for choice in ("sso", "Single sign-on", "Company sign-in (SSO)"):
-        assert bot.resolve_question(choice, "login") == "SSO"
-    assert "CLI" in bot.resolve_question("SSO", "Does the CLI support this method?")
-    assert bot.respond("I need a human for SSO", previous="login").action == "escalate"
+def test_rewrite_scope(monkeypatch):
+    def rewrite(system, data, schema, result):
+        assert data == {
+            "original": "Can I resume an upload?",
+            "clarification": "Which client?",
+            "reply": "CLI [email]",
+        }
+        return schema(
+            status="resolved", query="How can I resume an upload using the CLI?"
+        )
+
+    monkeypatch.setattr(bot, "ask", rewrite)
+
+    class Search:
+        def run(self, query, mode):
+            assert query == "How can I resume an upload using the CLI?"
+            return [], 1
+
+    r = bot.respond(
+        "CLI user@example.com",
+        previous="Can I resume an upload?",
+        clarification="Which client?",
+        retriever=Search(),
+    )
+    assert not r.error and "CLI" in r.rewritten_query
+    r = bot.respond("I need a human for SSO", previous="login")
+    assert r.action == "escalate" and not r.error and not r.calls
+
+
+def test_rewrite_failure_fails_closed(monkeypatch):
+    def fail(*args):
+        raise RuntimeError("private details")
+
+    monkeypatch.setattr(bot, "ask", fail)
+    r = bot.respond("Plus", previous="How much storage?", clarification="Which plan?")
+    assert r.error and r.action == "escalate" and not r.hits
+    assert "private details" not in r.model_dump_json()

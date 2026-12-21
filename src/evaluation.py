@@ -21,7 +21,9 @@ def run_case(case, mode, retriever):
     last = first
     turns = [first]
     if first.action == "clarify" and case["follow_up"]:
-        last = respond(case["follow_up"], mode, q, retriever)
+        last = respond(
+            case["follow_up"], mode, q, retriever, clarification=first.message
+        )
         turns.append(last)
     expected = case["expected_document_ids"]
     ranked = [hit["id"] for hit in first.hits]

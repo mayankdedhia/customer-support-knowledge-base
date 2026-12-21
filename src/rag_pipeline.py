@@ -6,9 +6,9 @@ from time import perf_counter
 from src import config as c
 from src.confidence import human_request, needs_login_context, needs_plan, supported
 from src.data_loader import load_docs
-from src.prompts import DRAFT, VERIFY
+from src.prompts import DRAFT, REWRITE, VERIFY
 from src.retriever import Retriever
-from src.schemas import Check, Draft, Result
+from src.schemas import Check, Draft, Result, Rewrite
 
 
 @lru_cache
@@ -43,26 +43,38 @@ def redact(q):
     return re.sub(r"[\w.+-]+@[\w.-]+", "[email]", q)
 
 
-def resolve_question(question, previous):
-    """A named sign-in method resolves the generic login prompt."""
-    reply = question.strip()
-    if needs_login_context(previous) and re.fullmatch(
-        r"(?:sso|single[ -]sign[ -]on|company sign[ -]in(?: \(sso\))?)[.!?]*",
-        reply,
-        re.I,
-    ):
-        return "SSO"
-    return redact(
-        (previous + "\nClarification: " + reply if previous else reply).strip()
-    )
+def rewrite_followup(previous, clarification, reply, result):
+    dialogue = {
+        "original": redact(previous.strip()),
+        "clarification": redact(clarification.strip()),
+        "reply": redact(reply.strip()),
+    }
+    rewrite = ask(REWRITE, dialogue, Rewrite, result)
+    query = redact(rewrite.query.strip())
+    if rewrite.status == "human" or human_request(query):
+        result.reason = "Human assistance or account action"
+        return ""
+    if rewrite.status != "resolved" or not query:
+        result.reason = "Unresolved ambiguity"
+        return ""
+    result.rewritten_query = query
+    return query
 
 
-def respond(question, mode="hybrid", previous="", retriever=None, threshold=None):
+def respond(
+    question,
+    mode="hybrid",
+    previous="",
+    retriever=None,
+    threshold=None,
+    *,
+    clarification="",
+):
     start = perf_counter()
     out = Result()
-    q = resolve_question(question, previous)
+    q = redact(question.strip())
     try:
-        if not q or human_request(q):
+        if not q or human_request(q) or human_request(previous):
             out.reason = "Human assistance or account action"
             out.message = "A support specialist can help with this request."
             return out
@@ -78,22 +90,19 @@ def respond(question, mode="hybrid", previous="", retriever=None, threshold=None
                     "or logging in from the command line? Please don’t share passwords or codes."
                 )
             return out
+        if previous:
+            q = rewrite_followup(previous, clarification, q, out)
+            if not q:
+                return out
         retriever = retriever or Retriever(load_docs())
         out.hits, out.retrieval_ms = retriever.run(q, mode)
         if not out.hits:
             return out
-        if needs_plan(previous or q):
-            if not previous:
-                out.action = "clarify"
-                out.message = "Which plan do you use — Free, Plus, or Business?"
-                out.reason = "Plan needed for a personal limit"
-                return out
-            if (
-                len(set(re.findall(r"\b(free|plus|business)\b", question.casefold())))
-                != 1
-            ):
-                out.reason = "Unresolved plan"
-                return out
+        if not previous and needs_plan(q):
+            out.action = "clarify"
+            out.message = "Which plan do you use — Free, Plus, or Business?"
+            out.reason = "Plan needed for a personal limit"
+            return out
         docs = {r["id"]: retriever.docs[r["id"]].page_content for r in out.hits}
         draft = ask(DRAFT, dict(question=q, sources=docs), Draft, out)
         out.assessment = draft.model_dump(exclude={"answer"})

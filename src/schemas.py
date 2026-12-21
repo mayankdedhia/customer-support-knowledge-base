@@ -3,6 +3,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class Rewrite(BaseModel):
+    status: Literal["resolved", "unresolved", "human"]
+    query: str = Field(max_length=1500)
+
+
 class Draft(BaseModel):
     intent: str
     evidence_status: Literal[
@@ -29,6 +34,7 @@ class Result(BaseModel):
     )
     reason: str = "Insufficient evidence"
     citations: list[str] = Field(default_factory=list)
+    rewritten_query: str = ""
     hits: list[dict] = Field(default_factory=list)
     assessment: dict = Field(default_factory=dict)
     verification: dict = Field(default_factory=dict)
