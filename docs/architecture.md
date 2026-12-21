@@ -8,10 +8,12 @@ a handoff.
 
 ```mermaid
 flowchart TD
-    Chat["Customer message in Streamlit"] --> Route{"What does the customer need?"}
-    Route -->|Human or account action| Form
-    Route -->|Unclear sign-in request| Ask["Ask one clarifying question"]
-    Route -->|New question| Search["Hybrid search"]
+    Chat["Customer message in Streamlit"] --> Guard{"Explicit handoff or recognized account action?"}
+    Guard -->|Yes| Form
+    Guard -->|No| Route{"LLM routes the request using article titles"}
+    Route -->|Human authority or outside scope| Form
+    Route -->|One customer detail missing| Ask["Ask one clarifying question"]
+    Route -->|Clear request| Search["Hybrid search"]
     Ask --> Reply["Customer reply"]
     Reply -->|Human or account action| Form
     Reply -->|Other reply| Rewrite["OpenRouter rewrites the exchange as one query"]
@@ -70,6 +72,10 @@ The application uses the local document text for retrieved IDs.
 1. Streamlit retains chat in session state. Only an outstanding clarification
    carries question context into the next retrieval. Other turns are independent.
 2. Explicit handoffs and recognized account actions skip generation.
+   For other first messages the model uses the current article titles to decide
+   whether to retrieve, clarify or escalate. It asks only for a missing customer
+   detail that could select an answer. The same check can happen after retrieval.
+   A follow-up bypasses the initial router and cannot trigger another question.
    When a customer replies to a clarification, a structured OpenRouter call
    combines the original request, the assistant's question and the reply into
    a standalone query. Preserve topic-only selections and explicit constraints.

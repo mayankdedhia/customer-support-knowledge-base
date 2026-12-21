@@ -42,25 +42,15 @@ def supported(draft, hits, mode, threshold=None):
     )
 
 
-def needs_plan(q):
-    """Personal plan-dependent limits need a tier before we can answer."""
-    return bool(
-        re.search(
-            r"\b(my|our|current)\s+(?:subscription|plan|tier)\b|how much storage do (?:i|we) have",
-            q,
-            re.I,
-        )
-        and re.search(r"storage|recover|retention|deleted files|device limit", q, re.I)
-        and not re.search(r"\b(free|plus|business|remaining|left|used)\b", q, re.I)
-    )
-
-
-def needs_login_context(q):
-    """Recognize broad sign-in requests without guessing a sign-in method."""
-    return bool(
-        re.fullmatch(
-            r"(?:(?:help (?:me )?(?:with )?|i (?:can['’]?t|cannot|need to) |how (?:do|can) i ))?"
-            r"(?:log|sign)[\s-]*(?:in|on)(?: (?:help|issues?|problems?|trouble))?[.!?]*",
-            " ".join(q.casefold().split()),
+def safe_clarification(text):
+    """Allow one short question. Reject requests for sensitive information."""
+    return (
+        0 < len(text) <= 300
+        and text.endswith("?")
+        and text.count("?") == 1
+        and not re.search(
+            r"https?://|@|[\r\n]|\b(?:passwords?(?! reset)|codes?|tokens?|emails?|cards?|secrets?|credentials?|pins?|otp|address|phone number|account number|api key)\b",
+            text,
+            re.IGNORECASE,
         )
     )

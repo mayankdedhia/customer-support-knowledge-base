@@ -60,6 +60,16 @@ def test_intents(monkeypatch):
         r = bot.respond(q)
         assert r.action == "escalate" and not r.calls and not r.error
     q = "How much storage do I have?"
+    monkeypatch.setattr(
+        bot,
+        "ask",
+        lambda *args: bot.Route(
+            customer_context="unspecified",
+            intent="missing_customer_detail",
+            clarification_question="Which tier?",
+            reason="Missing tier",
+        ),
+    )
     assert bot.respond(q, "keyword").action == "clarify"
     monkeypatch.setattr(
         bot, "ask", lambda *args: bot.Rewrite(status="unresolved", query="")
@@ -81,6 +91,13 @@ def test_intents(monkeypatch):
 )
 def test_policy(monkeypatch, status, verified, ids, expected):
     def ask(system, data, schema, result):
+        if schema == bot.Route:
+            return bot.Route(
+                customer_context="specific",
+                intent="clear_question",
+                clarification_question="",
+                reason="Clear",
+            )
         if schema == Draft:
             return Draft(
                 intent="help",
@@ -123,14 +140,63 @@ def test_metrics():
     assert results["escalation_recall"] == 1
 
 
-def test_sign_in_variants():
-    from src.confidence import needs_login_context
+@pytest.mark.parametrize(
+    "decision,question,expected",
+    [
+        ("clarify", "Which platform do you use?", "clarify"),
+        ("clarify", "What is your password?", "escalate"),
+        ("clarify", "", "escalate"),
+        ("clarify", "Which platform? Which version?", "clarify"),
+        ("escalate", "", "escalate"),
+    ],
+)
+def test_generic_routing(monkeypatch, decision, question, expected):
+    def route(system, data, schema, result):
+        if schema is bot.Rephrase:
+            return schema(question=question)
+        assert schema is bot.Route
+        assert len(data["article_titles"]) == 25
+        assert data["question"] == "Something went wrong"
+        return schema(
+            customer_context="unspecified",
+            intent="missing_customer_detail"
+            if decision == "clarify"
+            else "human_action",
+            clarification_question=question,
+            reason="classification",
+        )
 
-    for q in ["Login?", "log in", "sign-in", "I can’t sign in", "Login issues"]:
-        assert bot.respond(q).action == "clarify"
-    for q in ["cloudsync login", "I forgot my password", "How do I log in via CLI?"]:
-        assert not needs_login_context(q)
-    assert bot.respond("I want a human", previous="login").action == "escalate"
+    monkeypatch.setattr(bot, "ask", route)
+    r = bot.respond("Something went wrong")
+    assert not r.error and not r.hits and r.action == expected
+    assert r.routing["decision"] == decision
+    if expected == "clarify":
+        assert r.message == question.split("?")[0] + "?"
+
+
+def test_no_second_clarification(monkeypatch):
+    def ask(system, data, schema, result):
+        if schema is bot.Rewrite:
+            return schema(status="resolved", query="file upload")
+        assert schema is Draft
+        return Draft(
+            intent="upload",
+            evidence_status="ambiguous",
+            requires_human_action=False,
+            supporting_document_ids=[],
+            clarification_question="Which platform?",
+            reason="Missing detail",
+            answer="",
+        )
+
+    monkeypatch.setattr(bot, "ask", ask)
+    r = bot.respond(
+        "files",
+        "keyword",
+        previous="Upload issue",
+        clarification="What are you uploading?",
+    )
+    assert r.action == "escalate" and not r.error and r.hits
 
 
 def test_rewrite_scope(monkeypatch):
@@ -170,3 +236,21 @@ def test_rewrite_failure_fails_closed(monkeypatch):
     r = bot.respond("Plus", previous="How much storage?", clarification="Which plan?")
     assert r.error and r.action == "escalate" and not r.hits
     assert "private details" not in r.model_dump_json()
+
+
+def test_rephrase_before_display(monkeypatch):
+    def ask(system, data, schema, result):
+        if schema is bot.Route:
+            return schema(
+                customer_context="unspecified",
+                intent="missing_customer_detail",
+                reason="Unclear sign in method",
+                clarification_question="What is your password?",
+            )
+        assert schema is bot.Rephrase
+        assert data == {"reason": "Unclear sign in method"}
+        return schema(question="Which sign-in method are you using?")
+
+    monkeypatch.setattr(bot, "ask", ask)
+    r = bot.respond("login")
+    assert r.action == "clarify" and r.message == "Which sign-in method are you using?"

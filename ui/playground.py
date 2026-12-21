@@ -43,6 +43,7 @@ def render(docs):
     with st.expander("Confidence assessment and verification"):
         st.json(
             dict(
+                routing=r.routing,
                 assessment=r.assessment,
                 verification=r.verification,
                 citations=r.citations,

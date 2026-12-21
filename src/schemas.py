@@ -3,6 +3,32 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
+class Route(BaseModel):
+    customer_context: str
+    intent: Literal[
+        "private_state",
+        "human_action",
+        "outside_scope",
+        "overview",
+        "missing_customer_detail",
+        "clear_question",
+    ]
+    reason: str
+    clarification_question: str
+
+    @property
+    def decision(self):
+        if self.intent == "missing_customer_detail":
+            return "clarify"
+        if self.intent in {"clear_question", "overview"}:
+            return "retrieve"
+        return "escalate"
+
+
+class Rephrase(BaseModel):
+    question: str
+
+
 class Rewrite(BaseModel):
     status: Literal["resolved", "unresolved", "human"]
     query: str = Field(max_length=1500)
@@ -36,6 +62,7 @@ class Result(BaseModel):
     citations: list[str] = Field(default_factory=list)
     rewritten_query: str = ""
     hits: list[dict] = Field(default_factory=list)
+    routing: dict = Field(default_factory=dict)
     assessment: dict = Field(default_factory=dict)
     verification: dict = Field(default_factory=dict)
     retrieval_ms: int = 0

@@ -4,11 +4,11 @@ from functools import lru_cache
 from time import perf_counter
 
 from src import config as c
-from src.confidence import human_request, needs_login_context, needs_plan, supported
+from src.confidence import human_request, safe_clarification, supported
 from src.data_loader import load_docs
-from src.prompts import DRAFT, REWRITE, VERIFY
+from src.prompts import DRAFT, REPHRASE, REWRITE, ROUTE, VERIFY
 from src.retriever import Retriever
-from src.schemas import Check, Draft, Result, Rewrite
+from src.schemas import Check, Draft, Rephrase, Result, Rewrite, Route
 
 
 @lru_cache
@@ -61,6 +61,20 @@ def rewrite_followup(previous, clarification, reply, result):
     return query
 
 
+def clarify_once(out, question, previous):
+    # Keep only the first question if the model appended another example.
+    first, mark, _ = question.partition("?")
+    question = first.strip() + mark
+    if not previous and not safe_clarification(question):
+        replacement = ask(REPHRASE, {"reason": redact(out.reason)}, Rephrase, out)
+        question = replacement.question.strip()
+    if previous or not safe_clarification(question):
+        out.reason = "Unresolved ambiguity or unsafe clarification"
+        return
+    out.action = "clarify"
+    out.message = question
+
+
 def respond(
     question,
     mode="hybrid",
@@ -78,30 +92,24 @@ def respond(
             out.reason = "Human assistance or account action"
             out.message = "A support specialist can help with this request."
             return out
-        if needs_login_context(question):
-            if previous:
-                out.reason = "Unresolved sign-in issue"
-            else:
-                out.action = "clarify"
-                out.reason = "Sign-in method or issue needed"
-                out.message = (
-                    "What do you need help with — resetting your password, "
-                    "two-factor authentication, company sign-in (SSO), "
-                    "or logging in from the command line? Please don’t share passwords or codes."
-                )
-            return out
+        retriever = retriever or Retriever(load_docs())
         if previous:
             q = rewrite_followup(previous, clarification, q, out)
             if not q:
                 return out
-        retriever = retriever or Retriever(load_docs())
+        else:
+            titles = [d.metadata["title"] for d in retriever.docs.values()]
+            route = ask(ROUTE, {"question": q, "article_titles": titles}, Route, out)
+            out.routing = {**route.model_dump(), "decision": route.decision}
+            if route.decision != "retrieve":
+                out.reason = route.reason
+                if route.decision == "clarify":
+                    clarify_once(out, route.clarification_question, previous)
+                else:
+                    out.message = "A support specialist can help with this request."
+                return out
         out.hits, out.retrieval_ms = retriever.run(q, mode)
         if not out.hits:
-            return out
-        if not previous and needs_plan(q):
-            out.action = "clarify"
-            out.message = "Which plan do you use — Free, Plus, or Business?"
-            out.reason = "Plan needed for a personal limit"
             return out
         docs = {r["id"]: retriever.docs[r["id"]].page_content for r in out.hits}
         draft = ask(DRAFT, dict(question=q, sources=docs), Draft, out)
@@ -110,19 +118,7 @@ def respond(
         if draft.requires_human_action:
             return out
         if draft.evidence_status == "ambiguous":
-            if (
-                not previous
-                and draft.clarification_question.strip()
-                and not re.search(
-                    "password|code|token|email|card|secret|https?://",
-                    draft.clarification_question,
-                    re.IGNORECASE,
-                )
-            ):
-                out.action = "clarify"
-                out.message = draft.clarification_question
-            else:
-                out.reason = "Unresolved ambiguity"
+            clarify_once(out, draft.clarification_question, previous)
             return out
         if not supported(draft, out.hits, mode, threshold):
             out.reason = "Evidence gate — " + draft.evidence_status

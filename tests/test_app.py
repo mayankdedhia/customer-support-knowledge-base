@@ -78,11 +78,34 @@ def test_password_setup_and_rotation(monkeypatch, tmp_path):
     assert not verify("sixchr")
 
 
+def classify_login(system, data, schema, result):
+    from src.schemas import Rewrite, Route
+
+    if schema is Rewrite:
+        return Rewrite(status="unresolved", query="")
+    assert schema is Route
+    if data["question"] == "login":
+        return Route(
+            customer_context="unspecified",
+            intent="missing_customer_detail",
+            clarification_question="Which method, SSO or CLI?",
+            reason="Missing method",
+        )
+    return Route(
+        customer_context="specific",
+        intent="clear_question",
+        clarification_question="",
+        reason="Specific method",
+    )
+
+
 def test_login_clarifies_before_handoff(monkeypatch):
     from src import rag_pipeline
 
+    monkeypatch.setattr(rag_pipeline, "ask", classify_login)
+
     def unexpected_retrieval(*args, **kwargs):
-        raise AssertionError("Broad login questions should clarify locally")
+        raise AssertionError("Clarification should skip retrieval")
 
     monkeypatch.setattr(rag_pipeline.Retriever, "run", unexpected_retrieval)
     a = start()
@@ -92,11 +115,13 @@ def test_login_clarifies_before_handoff(monkeypatch):
     assert "SSO" in a.session_state["history"][-1]["text"]
     a.chat_input[0].set_value("login").run()
     assert not a.exception and a.text_input[0].label == "Email address"
-    assert a.session_state["pending"]["reason"] == "Unresolved sign-in issue"
+    assert a.session_state["pending"]["reason"] == "Unresolved ambiguity"
 
 
 def test_followup_stays_above_input_while_waiting(monkeypatch):
     import streamlit as st
+
+    monkeypatch.setattr("src.rag_pipeline.ask", classify_login)
 
     a = start()
     a.chat_input[0].set_value("login").run()
@@ -135,6 +160,8 @@ def test_login_then_sso_uses_standalone_evidence(monkeypatch):
         return [{"id": "manual-admin-sso", "similarity": 0.61}], 1
 
     def ask(system, data, schema, result):
+        if schema is pipeline.Route:
+            return classify_login(system, data, schema, result)
         if schema is pipeline.Rewrite:
             assert data["original"] == "login" and data["reply"] == "SSO"
             assert "SSO" in data["clarification"]
